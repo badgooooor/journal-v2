@@ -13,7 +13,7 @@ export default defineNuxtConfig({
     "nuxt-module-feed",
     "@tresjs/nuxt",
   ],
-  css: ["~/assets/css/main.css"],
+  css: ["~/assets/css/main.css", "katex/dist/katex.min.css"],
   ui: {
     icons: ["heroicons", "lucide"],
   },
@@ -30,8 +30,10 @@ export default defineNuxtConfig({
     },
   },
   content: {
-    highlight: {
-      theme: "github-dark",
+    highlight: { theme: "github-dark" },
+    markdown: {
+      remarkPlugins: ["remark-math"],
+      rehypePlugins: ["rehype-katex"],
     },
   },
   fonts: {
