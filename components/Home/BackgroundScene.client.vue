@@ -22,6 +22,8 @@ const materialRef = ref();
 const uniforms = {
   u_time: { value: 0.0 },
   u_resolution: { value: new Vector2(window.innerWidth, window.innerHeight) },
+  u_pixelSize: { value: 2.0 * window.devicePixelRatio },
+  u_levels: { value: 4.0 },
 };
 
 // Custom vertex shader
@@ -42,6 +44,8 @@ const fragmentShader = `
 
   uniform float u_time;
   uniform vec2 u_resolution;
+  uniform float u_pixelSize;
+  uniform float u_levels;
 
   varying vec2 vUv;
 
@@ -126,10 +130,25 @@ const fragmentShader = `
     return fbm(p + fbm(p + fbm(p)));
   }
 
+  float bayer2(vec2 a) {
+    a = mod(floor(a), 2.0);
+    return fract(a.x * 0.5 + a.y * a.y * 0.75);
+  }
+
+  float bayer4(vec2 a) {
+    return bayer2(0.5 * a) * 0.25 + bayer2(a);
+  }
+
+  float bayer8(vec2 a) {
+    return bayer4(0.5 * a) * 0.25 + bayer2(a);
+  }
+
   void main() {
-    vec2 uv = vUv;
-    float shade = pattern(uv * 3.0);
-    gl_FragColor = vec4(colormap(shade).rgb, 0.3);
+    vec2 cell = floor(gl_FragCoord.xy / u_pixelSize);
+    float shade = pattern(vUv * 3.0);
+    float threshold = bayer8(cell) - 0.5;
+    float dithered = floor(shade * u_levels + threshold + 0.5) / u_levels;
+    gl_FragColor = vec4(colormap(dithered).rgb, 0.3);
   }
 `;
 

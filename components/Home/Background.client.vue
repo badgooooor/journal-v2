@@ -14,9 +14,5 @@
       />
       <HomeBackgroundScene />
     </TresCanvas>
-    <div
-      class="absolute left-0 top-0 h-full w-full backdrop-blur-sm"
-      style="z-index: 1"
-    />
   </div>
 </template>
