@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -7,14 +6,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
-import {
-  DITHER_LEVELS,
-  DITHER_PIXEL_SCALE,
-  ditherFragmentShader,
-} from "../shared/dither-shader.mjs";
+import { DITHER_LEVELS, DITHER_PIXEL_SCALE } from "../shared/dither-shader.mjs";
+import { renderDitherPng } from "../shared/dither-pixels.mjs";
 
 const require = createRequire(import.meta.url);
-const { PNG } = require("pngjs");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WIDTH = 1200;
@@ -35,106 +30,8 @@ const BORDER_COLOR = "#9ca3af";
 const TITLE_COLOR = "#111827";
 const DOMAIN_COLOR = "#4b5563";
 
-const fullscreenVertexShader = `
-attribute vec2 a_position;
-varying vec2 vUv;
-void main() {
-  vUv = vec2(a_position.x * 0.5 + 0.5, 0.5 - a_position.y * 0.5);
-  gl_Position = vec4(a_position, 0.0, 1.0);
-}
-`;
-
-function loadGl() {
-  const pkgRoot = dirname(require.resolve("@kmamal/gl"));
-  const binary = join(pkgRoot, "dist/webgl.node");
-  if (!existsSync(binary)) {
-    const install = spawnSync(process.execPath, ["scripts/install.mjs"], {
-      cwd: pkgRoot,
-      stdio: "inherit",
-    });
-    if (install.status !== 0) {
-      throw new Error("Failed to install the headless WebGL build");
-    }
-  }
-  return require("@kmamal/gl");
-}
-
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(String(gl.getShaderInfoLog(shader)));
-  }
-  return shader;
-}
-
 function renderDither(width, height) {
-  const createContext = loadGl();
-  const gl = createContext(width, height);
-  const program = gl.createProgram();
-  gl.attachShader(
-    program,
-    compile(gl, gl.VERTEX_SHADER, fullscreenVertexShader)
-  );
-  gl.attachShader(
-    program,
-    compile(gl, gl.FRAGMENT_SHADER, ditherFragmentShader)
-  );
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(String(gl.getProgramInfoLog(program)));
-  }
-  gl.useProgram(program);
-
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-    gl.STATIC_DRAW
-  );
-  const location = gl.getAttribLocation(program, "a_position");
-  gl.enableVertexAttribArray(location);
-  gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
-
-  const uniforms = {
-    u_time: DITHER_TIME,
-    u_pixelSize: DITHER_PIXEL_SCALE,
-    u_levels: DITHER_LEVELS,
-  };
-  for (const [name, value] of Object.entries(uniforms)) {
-    const uniform = gl.getUniformLocation(program, name);
-    if (uniform) gl.uniform1f(uniform, value);
-  }
-  const resolution = gl.getUniformLocation(program, "u_resolution");
-  if (resolution) gl.uniform2f(resolution, width, height);
-
-  gl.viewport(0, 0, width, height);
-  gl.clearColor(1, 1, 1, 1);
-  gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.enable(gl.BLEND);
-  gl.blendFuncSeparate(
-    gl.SRC_ALPHA,
-    gl.ONE_MINUS_SRC_ALPHA,
-    gl.ONE,
-    gl.ONE_MINUS_SRC_ALPHA
-  );
-  gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-  const pixels = new Uint8Array(width * height * 4);
-  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-  const flipped = Buffer.alloc(pixels.length);
-  const row = width * 4;
-  for (let y = 0; y < height; y++) {
-    flipped.set(
-      pixels.subarray((height - 1 - y) * row, (height - y) * row),
-      y * row
-    );
-  }
-  const png = new PNG({ width, height });
-  png.data = flipped;
-  return PNG.sync.write(png);
+  return renderDitherPng(width, height, DITHER_TIME);
 }
 
 function fontFile(name) {
@@ -323,8 +220,9 @@ function titleOf(markdown) {
 
 function signature() {
   return createHash("sha256")
-    .update(ditherFragmentShader)
-    .update(fullscreenVertexShader)
+    .update(readFileSync(join(root, "shared/dither-shader.mjs")))
+    .update(readFileSync(join(root, "shared/dither-pixels.mjs")))
+    .update(readFileSync(fileURLToPath(import.meta.url)))
     .update(
       JSON.stringify({
         WIDTH,
