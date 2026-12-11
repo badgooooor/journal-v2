@@ -42,13 +42,35 @@
 <script setup>
 const route = useRoute();
 const { locale, t } = useI18n();
-const { slug } = route.params;
+const slug = computed(() => {
+  const value = route.params.slug;
+  return Array.isArray(value) ? value[0] : value;
+});
+
+const { data: article } = await useAsyncData(
+  () => `article-og-${locale.value}-${slug.value}`,
+  () =>
+    queryContent(`/${locale.value}/articles/${slug.value}`)
+      .findOne()
+      .catch(() => null),
+  { watch: [locale, slug] }
+);
+
+const requestURL = useRequestURL();
+const image = () =>
+  new URL(`/og/${locale.value}/${slug.value}.png`, requestURL.origin).href;
 
 useSeoMeta({
-  title: () => `${t("articles.title")} | ${t("seo.home.title")}`,
-  ogImage: `https://fayazahmed.com/articles/${slug}.png`,
+  title: () => article.value?.title ?? t("articles.title"),
+  description: () => article.value?.description,
+  ogTitle: () => article.value?.title ?? t("articles.title"),
+  ogDescription: () => article.value?.description,
+  ogImage: image,
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
   twitterCard: "summary_large_image",
-  articleAuthor: "Fayaz Ahmed",
+  twitterImage: image,
+  articleAuthor: "Yuttakhan",
 });
 </script>
 
