@@ -12,6 +12,7 @@ export default defineNuxtConfig({
     "@nuxtjs/i18n",
     "nuxt-module-feed",
     "@tresjs/nuxt",
+    "./modules/og-images",
   ],
   css: ["~/assets/css/main.css", "katex/dist/katex.min.css"],
   ui: {
